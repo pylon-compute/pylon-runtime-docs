@@ -1,0 +1,18 @@
+# Kustomize base for pylon-api-gateway on OpenShift 4.12-4.22.
+# Adapted from Kustomize declarative configuration conventions (Apache-2.0).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: pylon-runtime
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/managed-by: kustomize
+resources:
+  - deployment.yaml
+  - service.yaml
+  - networkpolicy.yaml
+# Override image digest in a private production overlay:
+# images:
+#   - name: ghcr.io/pylon-compute/pylon-api-gateway
+#     newName: registry.example.org/pylon-compute/pylon-api-gateway
+#     digest: sha256:<verified-digest>

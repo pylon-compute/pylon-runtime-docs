@@ -1,0 +1,129 @@
+# Reference non-privileged Deployment for OpenShift 4.12-4.22 (RHEL 9.0-10.3).
+# Adapted from Kubernetes Pod Security Standards "restricted" profile (Apache-2.0).
+# Replace the image tag with an immutable @sha256 digest via a private overlay.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pylon-api-gateway
+  labels:
+    app.kubernetes.io/name: pylon-api-gateway
+    app.kubernetes.io/component: gateway
+    app.kubernetes.io/part-of: pylon-runtime
+    app.kubernetes.io/version: "1.0.0"
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pylon-api-gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pylon-api-gateway
+        app.kubernetes.io/component: gateway
+        app.kubernetes.io/part-of: pylon-runtime
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: pylon-api-gateway
+      containers:
+        - name: pylon-api-gateway
+          image: ghcr.io/pylon-compute/pylon-api-gateway:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            - name: metrics
+              containerPort: 9090
+              protocol: TCP
+          env:
+            - name: PYLON_LISTEN_ADDR
+              value: ":8080"
+            - name: PYLON_METRICS_ADDR
+              value: ":9090"
+            - name: PYLON_SCHEDULER_ADDR
+              value: "https://pylon-scheduler:8443"
+            - name: PYLON_LOG_FORMAT
+              value: "json"
+            - name: PYLON_LOG_REDACT_BODIES
+              value: "true"
+            - name: PYLON_AUTH_SIGNING_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: pylon-gateway-auth
+                  key: signing-key
+                  optional: true
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+              ephemeral-storage: 128Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+              ephemeral-storage: 512Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 12
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - /bin/sh
+                  - -c
+                  - sleep 5
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: cache
+              mountPath: /var/cache/pylon
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
+        - name: cache
+          emptyDir:
+            sizeLimit: 256Mi

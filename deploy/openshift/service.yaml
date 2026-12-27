@@ -1,0 +1,23 @@
+# Internal ClusterIP Service exposing unprivileged HTTP and metrics ports.
+# Terminate external TLS 1.3 at an OpenShift Route or approved Ingress layer.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pylon-api-gateway
+  labels:
+    app.kubernetes.io/name: pylon-api-gateway
+    app.kubernetes.io/component: gateway
+    app.kubernetes.io/part-of: pylon-runtime
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: pylon-api-gateway
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+    - name: metrics
+      port: 9090
+      targetPort: metrics
+      protocol: TCP

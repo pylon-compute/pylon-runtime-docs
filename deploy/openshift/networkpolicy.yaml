@@ -1,0 +1,57 @@
+# Least-privilege NetworkPolicy for pylon-api-gateway.
+# Allows ingress only from OpenShift ingress routers and cluster monitoring,
+# and egress only to cluster DNS and the internal pylon-scheduler service.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pylon-api-gateway
+  labels:
+    app.kubernetes.io/name: pylon-api-gateway
+    app.kubernetes.io/component: gateway
+    app.kubernetes.io/part-of: pylon-runtime
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: pylon-api-gateway
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              policy-group.network.openshift.io/ingress: ""
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              openshift.io/cluster-monitoring: "true"
+      ports:
+        - protocol: TCP
+          port: 9090
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: pylon-scheduler
+      ports:
+        - protocol: TCP
+          port: 8443
+    # Optional example for an external OIDC or telemetry endpoint (RFC 5737):
+    # - to:
+    #     - ipBlock:
+    #         cidr: 192.0.2.10/32
+    #   ports:
+    #     - protocol: TCP
+    #       port: 443
